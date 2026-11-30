@@ -1,4 +1,4 @@
-name: Release do Nox
+name: Release do Dragon Reader
 
 on:
   workflow_dispatch:
@@ -68,40 +68,23 @@ jobs:
             test -f "app/src/main/res/mipmap-$density/ic_launcher_foreground.png" || exit 1
           done
           echo "Todos os ícones oficiais estão presentes e prontos para compilação."
-      - name: Validar configuração de assinatura exclusiva
-        env:
-          storeFileBase64: ${{ secrets.storeFileBase64 }}
-          storePassword: ${{ secrets.storePassword }}
-          keyAlias: ${{ secrets.keyAlias }}
-          keyPassword: ${{ secrets.keyPassword }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "${storeFileBase64}" || -z "${storePassword}" || -z "${keyAlias}" || -z "${keyPassword}" ]]; then
-            echo "Erro: configure os secrets exclusivos de assinatura do Project Nox (storeFileBase64, storePassword, keyAlias, keyPassword) antes de publicar uma release." >&2
-            exit 1
-          fi
       - name: Compilar release com atualizador
         env:
-          MIHON_GITHUB_RELEASE: "true"
-          storeFileBase64: ${{ secrets.storeFileBase64 }}
-          storePassword: ${{ secrets.storePassword }}
-          keyAlias: ${{ secrets.keyAlias }}
-          keyPassword: ${{ secrets.keyPassword }}
+          MIHON_GITHUB_RELEASE: "false"
         run: ./gradlew assembleRelease -Penable-updater
       - name: Preparar APKs da Release
         run: |
           set -e
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk Nox-arm64-v8a-${{ needs.get_tag.outputs.version }}.apk
-          mv app/build/outputs/apk/release/app-arm64-v8a-release.apk Nox-${{ needs.get_tag.outputs.version }}.apk
-          mv app/build/outputs/apk/release/app-armeabi-v7a-release.apk Nox-armeabi-v7a-${{ needs.get_tag.outputs.version }}.apk
-          mv app/build/outputs/apk/release/app-x86-release.apk Nox-x86-${{ needs.get_tag.outputs.version }}.apk
-          mv app/build/outputs/apk/release/app-x86_64-release.apk Nox-x86_64-${{ needs.get_tag.outputs.version }}.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk DragonReader-arm64-v8a-${{ needs.get_tag.outputs.version }}.apk
+          mv app/build/outputs/apk/release/app-arm64-v8a-release.apk DragonReader-${{ needs.get_tag.outputs.version }}.apk
+          mv app/build/outputs/apk/release/app-armeabi-v7a-release.apk DragonReader-armeabi-v7a-${{ needs.get_tag.outputs.version }}.apk
+          mv app/build/outputs/apk/release/app-x86-release.apk DragonReader-x86-${{ needs.get_tag.outputs.version }}.apk
+          mv app/build/outputs/apk/release/app-x86_64-release.apk DragonReader-x86_64-${{ needs.get_tag.outputs.version }}.apk
       - name: Enviar APKs
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: nox-release
-          path: Nox-*.apk
+          name: dragonreader-release
+          path: DragonReader-*.apk
 
   release:
     name: Criar Release oficial
@@ -115,7 +98,7 @@ jobs:
       - name: Baixar APKs
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: nox-release
+          name: dragonreader-release
       - name: Montar notas da versão
         env:
           VERSION: ${{ needs.get_tag.outputs.version }}
