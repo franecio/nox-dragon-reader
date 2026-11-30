@@ -1,5 +1,9 @@
 # Dragon Reader (fork nativo)
 
+<p align="center">
+  <img src="docs/icon-preview.png" alt="Emblema Dragon Reader" width="720">
+</p>
+
 Leitor unificado de **mangá, anime e light novel** para Android, baseado no
 [**Project Nox**](https://github.com/ProjectNox-org/nox-app) — que por sua vez é construído
 sobre [Yomotsu](https://github.com/kiritsuguxs/yomotsu), [Mihon](https://github.com/mihonapp/mihon),
