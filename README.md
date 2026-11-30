@@ -23,11 +23,11 @@ vermelho e nome **Dragon Reader**.
 | Nome exibido | Dragon Reader |
 | Ícone | Dragão branco sobre círculo vermelho, fundo preto |
 | Cores do ícone | `#100A0E` (fundo) / `#E50914` (vermelho) |
-| Identificador Android | `org.projectnox.nox` (mantido — trocar quebraria atualizações, backups e OAuth) |
+| Identificador Android | `org.dragonreader.app` — coexiste com o Nox oficial |
 | Assinatura | `dragon-reader.jks` versionada no repo, senha `android` |
 | Workflows | nomes de artefatos e Release trocados para DragonReader |
 
-> O `applicationId` continua `org.projectnox.nox` por compatibilidade técnica. O nome que
+> O `applicationId` é `org.dragonreader.app`, próprio do Dragon Reader, então ele instala ao lado do Nox sem substituí-lo. O nome que
 > aparece no launcher é Dragon Reader. Não é distribuição oficial do Mihon, Yomotsu ou Nox;
 > marcas pertencem aos respectivos projetos.
 

@@ -273,7 +273,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <!-- Comick requires native reverse-domain schemes  -->
-                <data android:scheme="org.projectnox.nox" />
+                <data android:scheme="org.dragonreader.app" />
                 <data android:scheme="app.mihon" />
                 <data android:host="comick-auth" />
             </intent-filter>
