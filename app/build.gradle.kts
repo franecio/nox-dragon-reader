@@ -32,8 +32,8 @@ android {
     defaultConfig {
         applicationId = "org.dragonreader.app"
 
-        versionCode = 14
-        versionName = "0.2.12"
+        versionCode = 15
+        versionName = "0.2.13"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
@@ -75,6 +75,7 @@ android {
             isPseudoLocalesEnabled = true
         }
         val release = getByName("release") {
+            ndk { debugSymbolLevel = "none" }
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = debug.signingConfig
@@ -112,10 +113,11 @@ android {
             useLegacyPackaging = true
         }
         resources {
-            excludes += setOf("kotlin-tooling-metadata.json", "LICENSE.txt", "META-INF/**/*.properties", "META-INF/**/LICENSE.txt", "META-INF/*.properties", "META-INF/*.version", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST", "META-INF/LICENSE", "META-INF/NOTICE", "META-INF/README.md")
+            excludes += setOf("kotlin-tooling-metadata.json", "LICENSE.txt", "META-INF/**/*.properties", "META-INF/**/LICENSE.txt", "META-INF/*.properties", "META-INF/*.version", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST", "META-INF/LICENSE", "META-INF/NOTICE", "META-INF/README.md", "DebugProbesKt.bin", "kotlin-tooling-metadata.json")
         }
     }
-    dependenciesInfo { includeInApk = Config.includeDependencyInfo; includeInBundle = Config.includeDependencyInfo }
+    vcsInfo { include = false }
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
     buildFeatures { viewBinding = true; buildConfig = true; aidl = true }
     lint { abortOnError = false; checkReleaseBuilds = false }
 }

@@ -21,10 +21,11 @@ vermelho e nome **Dragon Reader**.
 | Item | Dragon Reader |
 |---|---|
 | Nome exibido | Dragon Reader |
-| Ícone | Dragão branco sobre círculo vermelho, fundo preto |
+| Ícone | Cabeça de dragão em vermelho sobre preto, com chifre, espinhos e presas |
 | Cores do ícone | `#100A0E` (fundo) / `#E50914` (vermelho) |
 | Identificador Android | `org.dragonreader.app` — coexiste com o Nox oficial |
 | Assinatura | `dragon-reader.jks` versionada no repo, senha `android` |
+| Splash / logo interno | Emblema do dragão (splash, cabeçalho "Mais" e ícones de notificação) |
 | Workflows | nomes de artefatos e Release trocados para DragonReader |
 
 > O `applicationId` é `org.dragonreader.app`, próprio do Dragon Reader, então ele instala ao lado do Nox sem substituí-lo. O nome que
@@ -43,10 +44,21 @@ APKs gerados em `app/build/outputs/apk/release/` para `arm64-v8a`, `armeabi-v7a`
 nativas em todas as ABIs. Para publicar, crie uma tag `v<versionName>` — o workflow
 `release.yml` gera a Release com os cinco APKs.
 
+## Feed de descoberta
+
+A aba **Feed** monta prateleiras por fonte. Correções desta versão:
+
+- Cada mídia (mangá, anime, novel) tem seu próprio estado — trocar de aba não zera mais o feed.
+- As prateleiras aparecem assim que cada fonte responde, em vez de esperar a mais lenta.
+- No máximo 4 fontes em paralelo, com timeout de 12 s por prateleira.
+- "Usar fontes ativadas" cria no máximo 12 prateleiras e não duplica as já existentes.
+- Reordenar uma prateleira mexe só dentro da mídia atual.
+
 ## Instalar
 
 Baixe o APK da sua ABI (ou o universal) na aba Releases, permita fontes desconhecidas e
-instale. Se houver uma versão anterior com outra chave, desinstale antes.
+instale. A versão mais recente fica sempre em
+[Releases](https://github.com/franecio/nox-dragon-reader/releases/latest).
 
 ## Licença
 

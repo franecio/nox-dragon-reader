@@ -12,15 +12,18 @@ import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
@@ -35,6 +38,9 @@ import java.util.UUID
  * Komikku-style discovery feed. The user explicitly chooses which sources/listings appear, in
  * which order, and can pin saved searches. Configuration lives in [FeedPreferences] as a small
  * JSON document, so add/remove/reorder is atomic and needs no database migration.
+ *
+ * The rows are streamed as soon as each source answers instead of waiting for the slowest one,
+ * which is what used to make the feed look stuck on a blank skeleton.
  */
 class FeedViewModel(
     private val getEnabledSources: GetEnabledSources = Injekt.get(),
@@ -68,6 +74,9 @@ class FeedViewModel(
     private val _state = MutableStateFlow<State>(State.Loading)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    private val _sections = MutableStateFlow<List<FeedSection>>(emptyList())
+    val sections: StateFlow<List<FeedSection>> = _sections.asStateFlow()
+
     private val _availableSources = MutableStateFlow<List<AvailableSource>>(emptyList())
     val availableSources: StateFlow<List<AvailableSource>> = _availableSources.asStateFlow()
 
@@ -75,30 +84,70 @@ class FeedViewModel(
     private var loadedMedia: String? = null
 
     fun load(media: String, force: Boolean = false) {
-        if (!force && loadedMedia == media && job?.isActive == true) return
+        if (!force && loadedMedia == media && _state.value is State.Success) return
         loadedMedia = media
         job?.cancel()
         job = viewModelScope.launchIO {
             _state.value = State.Loading
 
-            val configured = feedPreferences.sections()
+            val configured = runCatching { feedPreferences.sections() }
+                .getOrDefault(emptyList())
                 .filter { it.media == media }
+            _sections.value = configured
+
             if (configured.isEmpty()) {
                 _state.value = State.Success(emptyList(), isConfigured = false)
                 refreshAvailableSources(media)
                 return@launchIO
             }
 
-            val rows = supervisorScope {
-                configured
-                    .map { section -> async { runCatching { loadSection(section) }.getOrNull() } }
-                    .awaitAll()
-                    .filterNotNull()
+            val rows = mutableListOf<Row>()
+            try {
+                loadRowsConcurrently(configured) { row ->
+                    rows.add(row)
+                    _state.value = State.Success(rows.toList(), isConfigured = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // A single dead source must never blank the whole dashboard.
             }
-            _state.value = State.Success(rows, isConfigured = true)
+
+            if (!isJobActive()) return@launchIO
+            _state.value = State.Success(rows.toList(), isConfigured = true)
             refreshAvailableSources(media)
         }
     }
+
+    /**
+     * Runs the configured listings in parallel but bounded: without the semaphore a user with
+     * thirty extensions fired thirty simultaneous HTTP requests, extension hosts rate limited the
+     * burst and every row died at once. The timeout keeps one hanging source from pinning the tab.
+     */
+    private suspend fun loadRowsConcurrently(
+        sections: List<FeedSection>,
+        onRow: (Row) -> Unit,
+    ) = supervisorScope {
+        val gate = Semaphore(MAX_PARALLEL_SECTIONS)
+        val channel = Channel<Row>(Channel.UNLIMITED)
+        sections.forEach { section ->
+            launch {
+                val row = gate.withPermit {
+                    withTimeoutOrNull(SECTION_TIMEOUT_MS) {
+                        runCatching { loadSection(section) }.getOrNull()
+                    }
+                }
+                if (row != null) channel.send(row)
+            }
+        }
+        repeat(sections.size) {
+            val row = channel.receive()
+            if (isJobActive()) onRow(row)
+        }
+        channel.close()
+    }
+
+    private fun isJobActive(): Boolean = job?.isActive != false
 
     private suspend fun refreshAvailableSources(media: String) {
         val sources = runCatching {
@@ -134,7 +183,10 @@ class FeedViewModel(
         }.take(ENTRIES_PER_ROW)
 
         if (entries.isEmpty()) return null
+        // Covers are resolved later by the card, so only metadata has to be persisted here.
         val local = networkToLocalManga(entries.map { it.toDomainManga(section.sourceId) })
+            .distinctBy { it.id }
+        if (local.isEmpty()) return null
         return Row(section, local)
     }
 
@@ -163,50 +215,63 @@ class FeedViewModel(
                 query = query,
             ),
         )
-        loadedMedia = null
-        load(source.media, force = true)
+        localRefresh(source.media)
     }
 
     fun removeSection(sectionId: String, media: String) {
         feedPreferences.remove(sectionId)
-        loadedMedia = null
-        load(media, force = true)
+        localRefresh(media)
     }
 
     fun moveSection(sectionId: String, delta: Int, media: String) {
-        feedPreferences.move(sectionId, delta)
-        loadedMedia = null
-        load(media, force = true)
+        feedPreferences.move(sectionId, delta, media)
+        localRefresh(media)
     }
 
-    /** Seeds one "Latest" row per enabled source, capped so the first setup stays fast. */
+    /**
+     * Seeds one row per enabled source, capped so a first setup with dozens of extensions stays
+     * fast, and skipping sources that already have a row so tapping twice never duplicates them.
+     */
     fun useEnabledSources(media: String) {
         viewModelScope.launchIO {
-            if (_availableSources.value.isEmpty()) {
-                refreshAvailableSources(media)
-            }
-            val existing = feedPreferences.sections()
-            val additions = _availableSources.value.map { source ->
-                FeedSection(
-                    id = UUID.randomUUID().toString(),
-                    sourceId = source.id,
-                    sourceName = source.name,
-                    media = media,
-                    kind = if (source.supportsLatest) FeedSectionKind.LATEST else FeedSectionKind.POPULAR,
-                    query = "",
-                )
-            }
+            refreshAvailableSources(media)
+
+            val existing = runCatching { feedPreferences.sections() }.getOrDefault(emptyList())
+            val usedIds = existing.filter { it.media == media }.map { it.sourceId }.toSet()
+
+            val additions = _availableSources.value
+                .filterNot { it.id in usedIds }
+                .sortedBy { it.name.lowercase() }
+                .take(MAX_SEED_SECTIONS)
+                .map { source ->
+                    FeedSection(
+                        id = UUID.randomUUID().toString(),
+                        sourceId = source.id,
+                        sourceName = source.name,
+                        media = media,
+                        kind = if (source.supportsLatest) FeedSectionKind.LATEST else FeedSectionKind.POPULAR,
+                        query = "",
+                    )
+                }
             if (additions.isNotEmpty()) {
                 feedPreferences.save(existing + additions)
             }
-            loadedMedia = null
-            load(media, force = true)
+            localRefresh(media)
         }
     }
 
     fun sectionsFor(media: String): List<FeedSection> = feedPreferences.sections().filter { it.media == media }
 
+    /** Reloads without wiping the current rows, so the tab never flashes an empty skeleton. */
+    private fun localRefresh(media: String) {
+        loadedMedia = null
+        load(media, force = true)
+    }
+
     private companion object {
         const val ENTRIES_PER_ROW = 12
+        const val MAX_PARALLEL_SECTIONS = 4
+        const val MAX_SEED_SECTIONS = 12
+        const val SECTION_TIMEOUT_MS = 12_000L
     }
 }

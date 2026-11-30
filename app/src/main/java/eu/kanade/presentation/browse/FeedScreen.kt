@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Tune
@@ -129,7 +130,10 @@ private fun FeedSectionRow(
             contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
-            items(row.entries, key = { it.id }) { manga ->
+            itemsIndexed(
+                items = row.entries,
+                key = { index, manga -> "${row.section.id}:$index:${manga.id}" },
+            ) { _, manga ->
                 MangaPreviewCard(manga = manga, onClick = { onOpenManga(manga) })
             }
         }

@@ -59,13 +59,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 fun feedTab(media: String): TabContent {
     val navigator = LocalNavigator.currentOrThrow
-    val viewModel = viewModel<FeedViewModel>()
+    // Um ViewModel por mídia: compartilhar a instância fazia o feed de mangá herdar o
+    // carregamento de anime/novel e aparecer vazio ao trocar de aba.
+    val viewModel = viewModel<FeedViewModel>(key = "feed-$media")
     val state by viewModel.state.collectAsState()
+    val sections by viewModel.sections.collectAsState()
     val availableSources by viewModel.availableSources.collectAsState()
     var showConfig by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
-
-    val sections = remember(state) { viewModel.sectionsFor(media) }
 
     LaunchedEffect(media) {
         viewModel.load(media)

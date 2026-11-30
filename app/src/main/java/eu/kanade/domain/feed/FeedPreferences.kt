@@ -57,15 +57,30 @@ class FeedPreferences(
         save(sections().filterNot { it.id == sectionId })
     }
 
-    fun move(sectionId: String, delta: Int) {
-        val current = sections().toMutableList()
-        val index = current.indexOfFirst { it.id == sectionId }
+    /**
+     * Reorders a row inside its own media group. Moving against the global list used to swap the
+     * row with a section that belonged to another tab, so the manga feed looked shuffled after a
+     * single arrow tap.
+     */
+    fun move(sectionId: String, delta: Int, media: String? = null) {
+        val current = sections()
+        val section = current.firstOrNull { it.id == sectionId } ?: return
+        val scope = section.media
+        val group = current.filter { scope == null || it.media == scope }.toMutableList()
+        val index = group.indexOfFirst { it.id == sectionId }
         if (index < 0) return
-        val target = (index + delta).coerceIn(0, current.lastIndex)
+        val target = (index + delta).coerceIn(0, group.lastIndex)
         if (target == index) return
-        val item = current.removeAt(index)
-        current.add(target, item)
-        save(current)
+        val item = group.removeAt(index)
+        group.add(target, item)
+
+        // Rebuild the full list by walking the original order and substituting the group slots.
+        val reordered = ArrayDeque(group)
+        save(
+            current.map { candidate ->
+                if (scope == null || candidate.media == scope) reordered.removeFirst() else candidate
+            },
+        )
     }
 
     fun replace(section: FeedSection) {
