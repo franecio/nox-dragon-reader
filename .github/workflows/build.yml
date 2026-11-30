@@ -95,7 +95,14 @@ jobs:
           keyPassword: ${{ secrets.keyPassword }}
         run: |
           ./gradlew assembleRelease -Penable-updater
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk app/build/outputs/apk/release/DragonReader-${{ steps.get_version.outputs.version }}-arm64.apk
+          cd app/build/outputs/apk/release
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            cp "app-${abi}-release.apk" "DragonReader-${{ steps.get_version.outputs.version }}-${abi}.apk"
+          done
+          if [ -f app-universal-release.apk ]; then
+            cp app-universal-release.apk "DragonReader-${{ steps.get_version.outputs.version }}-universal.apk"
+          fi
+          ls -la DragonReader-*.apk
 
       - name: Verify native libraries on every ABI
         run: |
@@ -112,8 +119,8 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: DragonReader-${{ steps.get_version.outputs.version }}-arm64
-          path: app/build/outputs/apk/release/DragonReader-${{ steps.get_version.outputs.version }}-arm64.apk
+          name: DragonReader-${{ steps.get_version.outputs.version }}
+          path: app/build/outputs/apk/release/DragonReader-*.apk
 
       - name: Upload mapping
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
