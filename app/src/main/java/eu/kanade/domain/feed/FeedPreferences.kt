@@ -83,6 +83,22 @@ class FeedPreferences(
         )
     }
 
+    /**
+     * Persists an explicit order for a single media group (drag-and-drop), leaving the rows of the
+     * other media untouched. Unknown ids are ignored and any row missing from [orderedIds] keeps
+     * its previous relative position, so a partial drag list can never drop a configured row.
+     */
+    fun reorder(media: String, orderedIds: List<String>) {
+        val current = sections()
+        val byId = current.associateBy { it.id }
+        val reorderedGroup = orderedIds.mapNotNull { byId[it] }.filter { it.media == media }
+        val remainingGroup = current.filter { it.media == media && it.id !in orderedIds }
+        val finalGroup = reorderedGroup + remainingGroup
+        if (finalGroup.isEmpty()) return
+        val queue = ArrayDeque(finalGroup)
+        save(current.map { candidate -> if (candidate.media == media) queue.removeFirst() else candidate })
+    }
+
     fun replace(section: FeedSection) {
         save(sections().map { if (it.id == section.id) section else it })
     }

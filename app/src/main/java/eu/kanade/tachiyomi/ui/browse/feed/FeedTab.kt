@@ -5,16 +5,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,8 +51,11 @@ import eu.kanade.domain.feed.FeedSection
 import eu.kanade.domain.feed.FeedSectionKind
 import eu.kanade.presentation.browse.FeedScreen
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.presentation.components.rememberSettledReorder
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import sh.calvin.reorderable.ReorderableCollectionItemScope
+import sh.calvin.reorderable.ReorderableItem
 import tachiyomi.domain.source.interactor.GetRemoteManga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
@@ -102,8 +107,8 @@ fun feedTab(media: String): TabContent {
             onRemove = { sectionId ->
                 viewModel.removeSection(sectionId, media)
             },
-            onMove = { sectionId, delta ->
-                viewModel.moveSection(sectionId, delta, media)
+            onReorder = { ordered ->
+                viewModel.reorderSections(media, ordered)
             },
             onUseEnabledSources = {
                 viewModel.useEnabledSources(media)
@@ -160,20 +165,40 @@ private fun FeedConfigSheet(
     onDismiss: () -> Unit,
     onAdd: () -> Unit,
     onRemove: (String) -> Unit,
-    onMove: (String, Int) -> Unit,
+    onReorder: (List<FeedSection>) -> Unit,
     onUseEnabledSources: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    val sectionsState = remember { sections.toMutableStateList() }
+    val reorderableState = rememberSettledReorder(
+        items = sectionsState,
+        listState = listState,
+        keyOf = { it.id },
+        onSettled = onReorder,
+    )
+
+    LaunchedEffect(sections) {
+        if (!reorderableState.isAnyItemDragging) {
+            sectionsState.clear()
+            sectionsState.addAll(sections)
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight(0.9f)
+                .padding(bottom = 24.dp),
+        ) {
             Text(
                 text = stringResource(MR.strings.feed_manage_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = 12.dp),
             )
-            if (sections.isEmpty()) {
+            if (sectionsState.isEmpty()) {
                 Text(
                     text = stringResource(MR.strings.feed_empty_sections),
                     style = MaterialTheme.typography.bodyMedium,
@@ -181,35 +206,18 @@ private fun FeedConfigSheet(
                     modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
                 )
             }
-            LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                items(sections, key = { it.id }) { section ->
-                    ListItem(
-                        headlineContent = { Text(section.sourceName) },
-                        supportingContent = { Text(section.label()) },
-                        trailingContent = {
-                            Row {
-                                IconButton(onClick = { onMove(section.id, -1) }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.KeyboardArrowUp,
-                                        contentDescription = stringResource(MR.strings.action_move_up),
-                                    )
-                                }
-                                IconButton(onClick = { onMove(section.id, 1) }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.KeyboardArrowDown,
-                                        contentDescription = stringResource(MR.strings.action_move_down),
-                                    )
-                                }
-                                IconButton(onClick = { onRemove(section.id) }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = stringResource(MR.strings.action_delete),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                    HorizontalDivider()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                items(items = sectionsState, key = { it.id }) { section ->
+                    ReorderableItem(reorderableState, section.id) {
+                        FeedSectionListItem(
+                            section = section,
+                            onRemove = { onRemove(section.id) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
                 }
             }
             Row(
@@ -228,6 +236,35 @@ private fun FeedConfigSheet(
             }
         }
     }
+}
+
+@Composable
+private fun ReorderableCollectionItemScope.FeedSectionListItem(
+    section: FeedSection,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        modifier = modifier,
+        headlineContent = { Text(section.sourceName) },
+        supportingContent = { Text(section.label()) },
+        leadingContent = {
+            Icon(
+                imageVector = Icons.Outlined.DragHandle,
+                contentDescription = stringResource(MR.strings.action_reorder),
+                modifier = Modifier.draggableHandle(),
+            )
+        },
+        trailingContent = {
+            IconButton(onClick = onRemove) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = stringResource(MR.strings.action_delete),
+                )
+            }
+        },
+    )
+    HorizontalDivider()
 }
 
 @Composable

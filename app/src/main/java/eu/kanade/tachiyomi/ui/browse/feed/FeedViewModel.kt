@@ -228,9 +228,17 @@ class FeedViewModel(
         localRefresh(media)
     }
 
+    /** Applies a drag-and-drop order for the whole media group in one atomic save. */
+    fun reorderSections(media: String, ordered: List<FeedSection>) {
+        feedPreferences.reorder(media, ordered.map { it.id })
+        localRefresh(media)
+    }
+
     /**
-     * Seeds one row per enabled source, capped so a first setup with dozens of extensions stays
-     * fast, and skipping sources that already have a row so tapping twice never duplicates them.
+     * Seeds one row per enabled source with no upper bound: every enabled extension becomes a
+     * shelf, in alphabetical order. Sources that already have a row are skipped so tapping twice
+     * never duplicates them. Loading stays batched (see [MAX_PARALLEL_SECTIONS]); the number of
+     * rows itself is not capped.
      */
     fun useEnabledSources(media: String) {
         viewModelScope.launchIO {
@@ -242,7 +250,6 @@ class FeedViewModel(
             val additions = _availableSources.value
                 .filterNot { it.id in usedIds }
                 .sortedBy { it.name.lowercase() }
-                .take(MAX_SEED_SECTIONS)
                 .map { source ->
                     FeedSection(
                         id = UUID.randomUUID().toString(),
@@ -270,8 +277,7 @@ class FeedViewModel(
 
     private companion object {
         const val ENTRIES_PER_ROW = 12
-        const val MAX_PARALLEL_SECTIONS = 4
-        const val MAX_SEED_SECTIONS = 12
+        const val MAX_PARALLEL_SECTIONS = 6
         const val SECTION_TIMEOUT_MS = 12_000L
     }
 }
